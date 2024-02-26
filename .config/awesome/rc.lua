@@ -215,7 +215,7 @@ awful.screen.connect_for_each_screen(function(s)
 			s.mypromptbox,
 		},
 		s.mytasklist, -- Middle widget
-		{             -- Right widgets
+		{       -- Right widgets
 			layout = wibox.layout.fixed.horizontal,
 			wibox.widget.systray(),
 			battery,
@@ -449,7 +449,7 @@ globalkeys = gears.table.join(
 	-- File manager
 	awful.key({ modkey }, 'e',
 		function()
-			awful.spawn("pcmanfm")
+			awful.spawn("thunar")
 		end,
 		{ description = "file manager", group = 'system' }
 	)
@@ -613,7 +613,7 @@ awful.rules.rules = {
 			role = {
 				"AlarmWindow", -- Thunderbird's calendar.
 				"ConfigManager", -- Thunderbird's about:config.
-				"pop-up",  -- e.g. Google Chrome's (detached) Developer Tools.
+				"pop-up", -- e.g. Google Chrome's (detached) Developer Tools.
 			}
 		},
 		properties = { floating = true }
