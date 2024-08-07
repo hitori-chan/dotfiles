@@ -201,7 +201,7 @@ awful.screen.connect_for_each_screen(function(s)
 		buttons = tasklist_buttons
 	}
 
-	local battery = require('widgets.battery')
+	local battery = require 'widgets.battery'
 
 	-- Create the wibox
 	s.mywibox = awful.wibar({ position = "top", screen = s })
