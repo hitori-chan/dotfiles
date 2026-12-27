@@ -1,0 +1,1 @@
+EARLYOOM_ARGS="-r 3600 --avoid '^(systemd|sshd(-session|-auth)?|Hyprland|hyprlock|hypridle|Xwayland|dbus-broker(-lau)?|pipewire(-pulse)?|wireplumber|xdg-desktop-por|NetworkManager|wpa_supplicant|dnscrypt-proxy|tailscaled|bluetoothd)$' --prefer '^(cc1(plus)?|lto1|clang([+][+])?(-[0-9]+)?|rustc|clippy-driver|miri|ld([.](bfd|gold|lld))?|lld|rust-lld|mold)$'"
