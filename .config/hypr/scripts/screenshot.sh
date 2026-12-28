@@ -2,6 +2,18 @@
 # screenshot.sh region|window|output copy|save
 set -euo pipefail
 
+# the card: a click on it opens the shot
+card() { # card <file> <timeout-ms> <body>
+	if [[ "$(notify-send -e -a osd -u low -t "$2" -i "$1" -A default=Open Screenshot "$3")" == default ]]; then
+		exec xdg-open "$1"
+	fi
+}
+
+# one capture at a time: a press while one runs does nothing. Held to the
+# grab only (wl-copy stays on to serve the clipboard), never the card.
+exec 9>"$XDG_RUNTIME_DIR/hypr-screenshot.lock"
+flock -n 9 || exit 0
+
 # the target comes first: a cancelled selection leaves the clipboard alone
 flag=-g
 case "$1" in
@@ -18,7 +30,8 @@ if [[ "$2" == save ]]; then
 	mkdir -p "$dir"
 	file="$dir/$(date +%F_%H-%M-%S_%N).png"
 	grim "$flag" "$target" "$file"
-	notify-send -e -a osd -u low -t 3000 -i "$file" Screenshot "saved: ${file/#$HOME/\~}"
+	flock -u 9
+	card "$file" 3000 "saved: ${file/#$HOME/\~}"
 else
 	# the card's preview: a runtime file per grab, aged out
 	dir="$XDG_RUNTIME_DIR/hypr-screenshots"
@@ -26,6 +39,7 @@ else
 	find "$dir" -type f -mmin +10 -delete
 	file=$(mktemp "$dir/XXXXXX.png")
 	grim "$flag" "$target" "$file"
+	flock -u 9
 	wl-copy -t image/png <"$file"
-	notify-send -e -a osd -u low -t 2000 -i "$file" Screenshot "$1 copied to clipboard"
+	card "$file" 2000 "$1 copied to clipboard"
 fi

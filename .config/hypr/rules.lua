@@ -15,12 +15,6 @@ hl.window_rule({
 })
 
 hl.window_rule({
-	name = "no-border-when-maximized",
-	match = { fullscreen_state_internal = 1 },
-	border_size = 0,
-})
-
-hl.window_rule({
 	name = "password-prompts",
 	match = { class = "gcr-prompter|(?i)hyprpolkitagent" },
 	stay_focused = true,

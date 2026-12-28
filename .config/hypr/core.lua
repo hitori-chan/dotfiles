@@ -45,13 +45,14 @@ hl.config({
 	input = {
 		repeat_rate = 35,
 		repeat_delay = 300,
-		touchpad = { clickfinger_behavior = true },
 	},
 	misc = {
 		font_family = "Inter",
 		disable_hyprland_logo = true,
 		disable_splash_rendering = true,
 		vrr = 3, -- fullscreen games only
+		key_press_enables_dpms = true,
+		mouse_move_enables_dpms = true,
 	},
 	cursor = { no_warps = true },
 	xwayland = { force_zero_scaling = true },
