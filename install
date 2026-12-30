@@ -47,13 +47,42 @@ keep() {
 	cp -p "$1/$2" "$saved/$2"
 }
 
+# pacman.conf with Color, multilib and [hitori-chan] on top: its packages (github.com/hitori-chan/PKGBUILDs) go before
+# the distribution's of the same name. What is already there stays as it is.
+pacman_conf() {
+	awk '
+		/^#Color$/ { sub(/^#/, "") }
+		/^#\[multilib\]$/ { multilib = 1 }
+		multilib { if (/^#Include/) multilib = 0; sub(/^#/, "") }
+		{ line[NR] = $0 }
+		/^\[hitori-chan\]/ { there = 1 }
+		!top && /^#?\[/ && !/^\[options\]/ { top = NR }
+		END {
+			for (i = 1; i <= NR; i++) {
+				if (i == top && !there) {
+					print "[hitori-chan]"
+					print "SigLevel = Optional TrustAll"
+					print "Server = https://github.com/hitori-chan/PKGBUILDs/releases/download/$arch\n"
+				}
+				print line[i]
+			}
+		}' /etc/pacman.conf
+}
+
 # The packages before /etc: pacman refuses one whose file is already there.
 install_packages() {
+	conf=$(pacman_conf)
+	if [ "$conf" != "$(cat /etc/pacman.conf)" ]; then
+		say "${dry:+would be }changed: /etc/pacman.conf (Color, multilib, [hitori-chan])"
+		if [ ! "$dry" ]; then
+			keep / etc/pacman.conf
+			printf '%s\n' "$conf" | sudo tee /etc/pacman.conf > /dev/null
+		fi
+	fi
 	if [ "$dry" ]; then
-		say 'pacman: Color, multilib, a full upgrade, earlyoom and zram-generator'
+		say 'would be run: a full upgrade, with earlyoom and zram-generator'
 		return
 	fi
-	sudo sed -i -e 's/^#Color$/Color/' -e '/^#\[multilib\]$/,/^#Include/s/^#//' /etc/pacman.conf
 	sudo pacman -Syu --needed earlyoom zram-generator
 }
 
