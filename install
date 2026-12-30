@@ -1,0 +1,132 @@
+#!/bin/sh
+# Sets a machine up from a clone of this repository: pacman, /etc, the home directory.
+#
+#	git clone https://github.com/hitori-chan/dotfiles.git && cd dotfiles && ./install
+#
+# The M3 laptop takes the branch m3 (git clone -b m3 ...), every other machine main.
+# -n changes nothing and says what would change.
+#
+# It can be run again: a file that is already right stays, one that is replaced is kept under
+# ~/.local/state/dotfiles. Once ~/.dotfiles is there the home directory is git's (dotfile pull).
+set -eu
+
+say() { echo ":: $*"; }
+die() {
+	echo "install: $*" >&2
+	exit 1
+}
+
+dry=
+case ${1-} in
+'') ;;
+-n) dry=1 ;;
+*) die 'usage: ./install [-n]' ;;
+esac
+
+cd "$(dirname "$0")"
+[ "$(id -u)" != 0 ] || die 'run it as your user, it calls sudo itself'
+[ -d .git ] || die 'run it from a clone'
+saved=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/$(date +%Y%m%d-%H%M%S)
+
+# m3 has the Mac's PAM stack, firmware and charge limit: for no other machine.
+check_branch() {
+	branch=$(git branch --show-current)
+	if grep -qas 'apple,j51[46]' /sys/firmware/devicetree/base/compatible; then
+		case $branch in m3*) ;; *) die 'this is the M3 laptop: git switch m3' ;; esac
+	else
+		case $branch in m3*) die 'm3 is for the M3 laptop alone: git switch main' ;; esac
+	fi
+}
+
+# Whether /FILE is already the clone's (git compares: a minimal Arch has no cmp).
+same() { git diff --no-index --quiet -- "$1" "/$1" 2>/dev/null; }
+
+# keep ROOT FILE: a copy of what is about to be replaced
+keep() {
+	mkdir -p "$saved/$(dirname "$2")"
+	cp -p "$1/$2" "$saved/$2"
+}
+
+# The packages before /etc: pacman refuses one whose file is already there.
+install_packages() {
+	if [ "$dry" ]; then
+		say 'pacman: Color, multilib, a full upgrade, earlyoom and zram-generator'
+		return
+	fi
+	sudo sed -i -e 's/^#Color$/Color/' -e '/^#\[multilib\]$/,/^#Include/s/^#//' /etc/pacman.conf
+	sudo pacman -Syu --needed earlyoom zram-generator
+}
+
+# Whether FILE of etc/ may go in: what would lock you out or not boot is left out, and says why.
+ready() {
+	case $1 in
+	etc/pam.d/*)
+		if [ ! -e "/$1" ]; then
+			say "left out: /$1, its program is not installed yet"
+			return 1
+		fi
+		for module in $(sed '/^[[:space:]]*[#-]/d' "$1" | grep -o 'pam_[a-z0-9_]*\.so' | sort -u); do
+			if [ ! -e "/usr/lib/security/$module" ]; then
+				say "left out: /$1, $module is not installed"
+				return 1
+			fi
+		done
+		;;
+	etc/cmdline.d/*)
+		# One file here and mkinitcpio no longer takes the running kernel's command line.
+		if ! grep -qs 'root=' /etc/cmdline.d/*.conf /etc/kernel/cmdline; then
+			say "left out: /$1, write this machine's root= to /etc/cmdline.d/root.conf first"
+			return 1
+		fi
+		;;
+	esac
+}
+
+install_etc() {
+	for file in $(git ls-files etc); do
+		if same "$file" || ! ready "$file"; then
+			continue
+		fi
+		if [ -e "/$file" ]; then
+			say "${dry:+would be }replaced: /$file"
+			[ "$dry" ] || keep / "$file"
+		else
+			say "${dry:+would be }new: /$file"
+		fi
+		[ "$dry" ] || sudo install -D -m 644 "$file" "/$file"
+	done
+	[ "$dry" ] || sudo systemctl enable earlyoom
+}
+
+install_home() {
+	if [ -e "$HOME/.dotfiles" ]; then
+		say 'the home directory is git'\''s already: dotfile pull'
+		return
+	fi
+	for file in $(git --git-dir="$PWD/.git" --work-tree="$HOME" diff --name-only --diff-filter=MT); do
+		case $file in README.md | images/* | install) continue ;; esac
+		say "${dry:+would be }replaced: ~/$file"
+		[ "$dry" ] || keep "$HOME" "$file"
+	done
+	[ "$dry" ] && return
+	# Under another name until its files are in place, so that a run that broke off can be repeated.
+	part=$HOME/.dotfiles.part
+	rm -rf "$part"
+	cp -r .git "$part"
+	(
+		cd "$HOME"
+		export GIT_DIR="$part" GIT_WORK_TREE="$HOME"
+		# These three are not for the home directory; left out this way, a commit -a does not delete them.
+		git sparse-checkout set --no-cone '/*' '!/README.md' '!/images/' '!/install'
+		git checkout -q -f
+	)
+	mv "$part" "$HOME/.dotfiles"
+	say 'the home directory is in place'
+}
+
+check_branch
+install_packages
+install_etc
+install_home
+[ ! -d "$saved" ] || say "the replaced files are in $saved"
+[ "$dry" ] || say 'reboot to finish; after a change in /etc/cmdline.d or /etc/mkinitcpio.conf.d, sudo mkinitcpio -P first'
